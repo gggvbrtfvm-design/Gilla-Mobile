@@ -1,0 +1,67 @@
+name: Build GILLA Mobile APK
+
+on:
+  push:
+    paths:
+      - "project.zip"
+      - ".github/workflows/build-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: ""
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Extract game project
+        run: |
+          test -f project.zip || { echo "Upload the source archive as project.zip"; exit 1; }
+          unzip -q project.zip -d source
+          test -f source/package.json || { echo "package.json was not found at the ZIP root"; exit 1; }
+          cd source
+
+      - name: Install web dependencies and Capacitor
+        working-directory: source
+        run: |
+          npm ci
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Build web game
+        working-directory: source
+        run: npm run build
+
+      - name: Create Android project
+        working-directory: source
+        run: |
+          npx cap init GILLA com.ayran.gilla --web-dir=dist
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: source/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: GILLA-Mobile-APK
+          path: source/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
